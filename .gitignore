@@ -1,0 +1,33 @@
+# Dipendenze e build
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+/src/generated/
+
+# Risultati locali dei test
+coverage/
+playwright-report/
+test-results/
+
+# Credenziali e configurazione locale
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.vercel/
+.claude/settings.local.json
+
+# Dump e copie locali dei dati
+/backups/
+/dumps/
+*.dump
+*.sql.gz
+
+# Log e file del sistema operativo
+*.log
+.DS_Store
+Thumbs.db

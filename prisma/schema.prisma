@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  BARBER
+}
+
+enum Service {
+  HAIR
+  BEARD
+  COMBO
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  CANCELED
+  COMPLETED
+  NO_SHOW
+}
+
+enum Origin {
+  ONLINE
+  MANUAL
+}
+
+model Barber {
+  id           String        @id @default(cuid())
+  address      String?       @map("indirizzo")
+  dayOff       Int?          @map("giorno_libero")
+  priceHair    Decimal?      @map("prezzo_capelli") @db.Decimal(12, 2)
+  priceBeard   Decimal?      @map("prezzo_barba") @db.Decimal(12, 2)
+  priceCombo   Decimal?      @map("prezzo_capelli_e_barba") @db.Decimal(12, 2)
+  priceShampoo Decimal?      @map("prezzo_shampoo") @db.Decimal(12, 2)
+  schedule     Json          @default("{\"slots\":[],\"pauses\":[],\"absences\":[]}") @map("orari")
+  account      StaffAccount?
+  appointments Appointment[]
+
+  @@map("indicazioni_barbieri")
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  barberId  String            @map("id_barbiere")
+  barber    Barber            @relation(fields: [barberId], references: [id])
+  firstName String            @map("nome")
+  lastName  String            @map("cognome")
+  phone     String            @map("telefono")
+  start     DateTime          @map("inizio") @db.Timestamptz(3)
+  end       DateTime          @map("fine") @db.Timestamptz(3)
+  status    AppointmentStatus @default(CONFIRMED) @map("stato")
+  service   Service           @map("servizio")
+  shampoo   Boolean
+  price     Decimal           @map("prezzo") @db.Decimal(12, 2)
+  origin    Origin            @map("origine")
+  createdAt DateTime          @default(now()) @map("creato_il") @db.Timestamptz(3)
+  browserHash String?         @map("impronta_browser")
+  tokenHash   String?         @unique @map("impronta_token")
+  expiresAt   DateTime?       @map("scadenza_accesso") @db.Timestamptz(3)
+
+  @@index([barberId, start])
+  @@index([phone, status, end])
+  @@index([browserHash, expiresAt])
+  @@map("appuntamenti")
+}
+
+model StaffAccount {
+  id        String        @id @default(cuid())
+  nickname  String        @unique
+  fullName  String?       @map("nome_completo")
+  /// Hash scrypt della password, mai in chiaro.
+  codeHash  String        @map("password")
+  role      Role          @map("ruolo")
+  barberId  String?       @unique @map("id_barbiere")
+  barber    Barber?       @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  sessions  StaffSession[]
+
+  @@map("utenti")
+}
+
+model StaffSession {
+  tokenHash String       @id @map("impronta_token")
+  accountId String       @map("id_utente")
+  account   StaffAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime     @map("scadenza") @db.Timestamptz(3)
+
+  @@index([accountId])
+  @@index([expiresAt])
+  @@map("sessioni")
+}
+

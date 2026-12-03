@@ -1,0 +1,117 @@
+.editor {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.dayOff {
+  width: min(100%, 22rem);
+}
+
+.editorSection {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+
+.editRow {
+  display: grid;
+  gap: .65rem;
+  padding: .6rem .75rem .75rem;
+}
+
+.editRow > button {
+  justify-self: end;
+}
+
+.intervalFields,
+.pairFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .65rem;
+}
+
+.intervalFields > *,
+.pairFields > * {
+  min-width: 0;
+}
+
+.editor :is(input[type="time"], input[type="date"]) {
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.fixedTime {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: var(--touch);
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--wash);
+  font-variant-numeric: tabular-nums;
+}
+
+label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: var(--touch);
+  width: fit-content;
+  cursor: pointer;
+}
+
+.checkbox input {
+  flex: none;
+  margin: 0;
+}
+
+.preview {
+  border-inline-start: .2rem solid var(--stripe-accent);
+  padding: .4rem .65rem;
+  background: var(--wash);
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.preview strong {
+  color: var(--ink);
+}
+
+.confirmActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+@media (max-width: 28rem) {
+  .editorSection > button,
+  .confirmActions > button {
+    width: 100%;
+  }
+}
+
+@media (min-width: 28rem) {
+  .intervalFields,
+  .pairFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weekday {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 48rem) {
+  .intervalFields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .weekday {
+    grid-column: auto;
+  }
+}

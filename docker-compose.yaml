@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: barbercut-db
+    restart: no
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: barbercut
+      POSTGRES_USER: barbercut
+      POSTGRES_PASSWORD: barbercut
+    volumes:
+      # PostgreSQL 18 conserva i dati sotto /var/lib/postgresql.
+      - barbercut-db:/var/lib/postgresql
+
+volumes:
+  barbercut-db:

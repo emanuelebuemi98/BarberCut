@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    svg { --fondo: #7b2339; --segno: #fffaf3; }
+    @media (prefers-color-scheme: dark) {
+      svg { --fondo: #f1b187; --segno: #2a1c16; }
+    }
+  </style>
+  <rect width="64" height="64" rx="15" fill="var(--fondo)"/>
+  <path d="M46 9h5M53 9h2" fill="none" stroke="var(--segno)" stroke-width="2" stroke-linecap="round"/>
+  <g fill="none" stroke="var(--segno)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="21" r="6"/>
+    <circle cx="18" cy="43" r="6"/>
+    <path d="m23 24 23 18c3 2 6 2 8 0L36 29M23 40l23-18c3-2 6-2 8 0l-17 13"/>
+  </g>
+</svg>
