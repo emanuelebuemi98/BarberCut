@@ -21,7 +21,7 @@ export async function HomeScreen() {
           <p>Scegli il servizio e un orario libero. La conferma è immediata, senza account. Paghi di persona.</p>
           <div className="row booking-hero-actions">
             <a href="#barbieri" className="button">Scegli il barbiere</a>
-            <Link href="/gestisci" className="button secondary" prefetch={false}>Gestisci prenotazione</Link>
+            <Link href="/gestisci" className="button secondary" prefetch={false}>Gestisci prenotazioni</Link>
           </div>
         </div>
       </header>
@@ -51,7 +51,7 @@ export async function HomeScreen() {
                           <div><dt>Shampoo</dt><dd><strong>{euro(barber.priceShampoo)}</strong></dd></div>
                         )}
                       </dl>
-                      <Link href={`/prenota/${encodeURIComponent(barber.id)}`} className="button barber-book" prefetch={false} aria-label={`Prenota con ${name}`}>Scegli e prenota</Link>
+                      <Link href={`/prenota/${encodeURIComponent(barber.id)}`} className="button barber-book" prefetch={false} aria-label={`Prenota appuntamento con il barbiere: ${name}`}>Scegli e prenota</Link>
                     </>
                   ) : <p className="muted">Questo barbiere non offre ancora servizi prenotabili online.</p>}
                 </article>

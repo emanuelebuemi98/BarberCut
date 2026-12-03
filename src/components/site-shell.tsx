@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { staff } from '@/server/auth/staff'
 import { ThemeSwitch } from './theme-switch'
 
 function BrandMark() {
@@ -18,15 +19,18 @@ function BrandMark() {
   )
 }
 
-export function SiteShell({ children }: Readonly<{ children: React.ReactNode }>) {
+export async function SiteShell({ children }: Readonly<{ children: React.ReactNode }>) {
+  const session = await staff()
+  const home = session?.role === 'ADMIN' ? '/amministrazione' : session?.role === 'BARBER' ? '/agenda' : '/'
+
   return (
     <>
       <a href="#contenuto" className="skip-link">Vai al contenuto</a>
       <header className="site-header">
         <div className="shell site-nav">
-          <Link href="/" className="wordmark"><BrandMark /></Link>
+          <Link href={home} className="wordmark"><BrandMark /></Link>
           <nav aria-label="Navigazione principale">
-            <Link href="/gestisci" className="button secondary">La mia prenotazione</Link>
+            <Link href="/gestisci" className="button secondary">Le mie prenotazioni</Link>
           </nav>
           <ThemeSwitch />
         </div>
@@ -34,7 +38,7 @@ export function SiteShell({ children }: Readonly<{ children: React.ReactNode }>)
       <main id="contenuto" className="shell site-main" tabIndex={-1}>{children}</main>
       <footer className="shell site-footer">
         <div className="footer-brand">
-          <Link href="/" className="wordmark"><BrandMark /></Link>
+          <Link href={home} className="wordmark"><BrandMark /></Link>
           <p>App ideata e creata da <strong>Emanuele Buemi</strong>.</p>
           <small>© {new Date().getUTCFullYear()} Emanuele Buemi</small>
         </div>

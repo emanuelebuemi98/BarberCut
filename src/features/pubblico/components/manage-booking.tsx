@@ -1,12 +1,11 @@
 import Link from 'next/link'
 import { bookingCalendar, formatSlot } from '@/server/availability'
-import { browserKey, guestBooking, linkKey } from '@/server/guest'
+import { browserBooking, browserBookings, browserKey } from '@/server/guest'
 import { euro } from '@/server/prices'
 import { SERVICE_LABELS } from '@/server/rules'
-import { cancelBooking, moveBooking, renewPrivateLink } from '../actions'
-import { privateUrl, type AccessMode } from '../lib/booking'
+import { cancelBooking, moveBooking } from '../actions'
+import { bookingDetailPath, isBookingId, managePath } from '../lib/booking'
 import { ActionForm } from './action-form'
-import { CopyLink } from './copy-link'
 import { SlotCalendarForm } from './slot-select'
 
 type Query = Record<string, string | string[] | undefined>
@@ -15,43 +14,87 @@ export type ManageProps = { searchParams: Promise<Query> }
 const flashes = {
   confermata: 'Prenotazione confermata. Non riceverai email o SMS.',
   spostata: 'Prenotazione spostata.',
-  annullata: 'L’appuntamento selezionato è stato annullato.',
-  link: 'Nuovo link creato. Il precedente non è più valido.',
+  eliminata: 'L’appuntamento è stato eliminato.',
 } as const
 
-export async function ManageBooking({ mode, searchParams }: ManageProps & { mode: AccessMode }) {
-  const [{ esito }, key] = await Promise.all([searchParams, mode === 'browser' ? browserKey() : linkKey()])
-  const outcome = esito === 'confermata' || esito === 'spostata' || esito === 'annullata' || esito === 'link' ? esito : undefined
-  const booking = outcome === 'annullata' ? null : await guestBooking(mode === 'browser' ? { browser: key } : { token: key })
+function BookingHelp() {
+  return <p>Per ritrovare un appuntamento, torna sul browser da cui hai prenotato. Se non hai più accesso o hai eliminato i cookie, rivolgiti al barbiere.</p>
+}
 
-  if (!booking) {
-    return (
-      <div className="stack">
-        <header className="hero stack">
-          <p className="eyebrow">Area cliente</p>
-          <h1>Gestisci prenotazione</h1>
-          {outcome === 'annullata'
-            ? <p role="status">{flashes.annullata}</p>
-            : <p>{mode === 'browser' ? 'Non ci sono prenotazioni attive accessibili da questo browser.' : 'Non ci sono prenotazioni attive accessibili con questo link.'}</p>}
-        </header>
-        {outcome === 'annullata' ? <Link href="/" className="button">Torna a prenotare</Link> : (
+async function BrowserBookingList({ browser, deleted }: { browser?: string; deleted: boolean }) {
+  const bookings = await browserBookings(browser)
+  const now = new Date()
+
+  return (
+    <div className="stack">
+      <header className="hero stack">
+        <p className="eyebrow">Area cliente</p>
+        <h1>Le mie prenotazioni</h1>
+        <p>Qui trovi gli appuntamenti attivi prenotati da questo browser.</p>
+      </header>
+      {deleted && <p className="notice" role="status">{flashes.eliminata}</p>}
+      {bookings.length === 0 ? (
         <section className="card stack" aria-label="Come ritrovare una prenotazione">
-          <p>Per ritrovare un appuntamento, usa il browser dal quale hai prenotato o apri il link privato che hai salvato. Se non hai più accesso a nessuno dei due, rivolgiti al barbiere.</p>
-          <div className="row">
-            {mode === 'link' && <Link href="/gestisci" className="button secondary" prefetch={false}>Cerca su questo browser</Link>}
-            <Link href="/" className="button">Torna alle prenotazioni</Link>
-          </div>
+          <p>Non ci sono prenotazioni attive accessibili da questo browser.</p>
+          {!deleted && <BookingHelp />}
         </section>
-        )}
-      </div>
-    )
-  }
+      ) : (
+        <ol className="stack" role="list" aria-label="Appuntamenti attivi">
+          {bookings.map(booking => {
+            const barber = booking.barber.account?.fullName ?? 'Barbiere'
+            const time = formatSlot(booking.start, booking.end)
+            return (
+              <li className="card stack" key={booking.id}>
+                <div className="row">
+                  <h2>{barber}</h2>
+                  <span className="pill">{booking.start > now ? 'Confermato' : 'In corso'}</span>
+                </div>
+                <p><time dateTime={booking.start.toISOString()}>{time}</time> · {SERVICE_LABELS[booking.service] ?? 'Servizio prenotato'}</p>
+                <div className="row">
+                  <Link href={bookingDetailPath(booking.id)} className="button secondary" prefetch={false} aria-label={`Gestisci appuntamento con ${barber}, ${time}`}>
+                    Gestisci appuntamento
+                  </Link>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      <div className="row"><Link href="/" className="button">Prenota un appuntamento</Link></div>
+    </div>
+  )
+}
 
+function BookingUnavailable() {
+  return (
+    <div className="stack">
+      <header className="hero stack">
+        <p className="eyebrow">Area cliente</p>
+        <h1>Appuntamento non disponibile</h1>
+        <p>Non puoi aprire questo appuntamento da questo browser.</p>
+      </header>
+      <section className="card stack" aria-label="Come ritrovare una prenotazione">
+        <BookingHelp />
+        <div className="row">
+          <Link href={managePath} className="button secondary" prefetch={false}>Torna alle mie prenotazioni</Link>
+          <Link href="/" className="button">Torna a prenotare</Link>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export async function ManageBooking({ searchParams }: ManageProps) {
+  const [{ id, esito }, browser] = await Promise.all([searchParams, browserKey()])
+  if (id === undefined) return <BrowserBookingList browser={browser} deleted={esito === 'eliminata'} />
+  if (!isBookingId(id)) return <BookingUnavailable />
+
+  const booking = await browserBooking(browser, id)
+  if (!booking) return <BookingUnavailable />
+
+  const outcome = esito === 'confermata' || esito === 'spostata' ? esito : undefined
   const changeable = booking.start > new Date()
-  const status = changeable ? 'Confermato' : 'In corso'
   const calendar = changeable ? await bookingCalendar(booking.barberId, { id: booking.id, start: booking.start }) : null
-  const revealLink = mode === 'link' && key && (outcome === 'confermata' || outcome === 'link')
-  const flash = outcome ? flashes[outcome] : undefined
 
   return (
     <div className="stack">
@@ -63,11 +106,11 @@ export async function ManageBooking({ mode, searchParams }: ManageProps & { mode
           {booking.barber.address && <p className="muted">{booking.barber.address}</p>}
         </div>
       </header>
-      {flash && <p className="notice" role="status">{flash}</p>}
+      {outcome && <p className="notice" role="status">{flashes[outcome]}</p>}
       <section className="card stack" aria-labelledby="appuntamento">
         <div className="row">
           <h2 id="appuntamento">Appuntamento</h2>
-          <span className="pill">{status}</span>
+          <span className="pill">{changeable ? 'Confermato' : 'In corso'}</span>
         </div>
         <dl>
           <div className="row"><dt>Orario</dt><dd><strong>{formatSlot(booking.start, booking.end)}</strong></dd></div>
@@ -75,42 +118,29 @@ export async function ManageBooking({ mode, searchParams }: ManageProps & { mode
           {booking.shampoo && <div className="row"><dt>Aggiunta</dt><dd>Shampoo incluso</dd></div>}
           <div className="row"><dt>Prezzo concordato</dt><dd><strong>{euro(booking.price)}</strong></dd></div>
         </dl>
-        {outcome === 'confermata' && <Link href={mode === 'link' ? '/prenotazioni' : '/gestisci'} className="button" prefetch={false}>Gestisci prenotazione</Link>}
       </section>
-      {revealLink && (
-        <section className="card stack" aria-labelledby="link-privato">
-          <h2 id="link-privato">Salva il link privato</h2>
-          <p>Copialo per ritrovare questa prenotazione su un altro dispositivo o dopo aver eliminato i cookie. Chi ha il link può gestire l’appuntamento: non condividerlo.</p>
-          <CopyLink path={privateUrl(key)} />
-        </section>
-      )}
-      {changeable ? (
+      {calendar ? (
         <>
           <section className="card stack" aria-labelledby="sposta">
             <h2 id="sposta">Sposta appuntamento</h2>
             <p className="muted">Puoi scegliere un nuovo orario con lo stesso barbiere. Il servizio e il prezzo non cambiano.</p>
-            {calendar && <SlotCalendarForm calendar={calendar} action={moveBooking.bind(null, booking.id, mode)} submit="Conferma nuovo orario" secondary />}
+            <SlotCalendarForm key={`${booking.id}:${booking.start.toISOString()}`} calendar={calendar} action={moveBooking.bind(null, booking.id)} submit="Conferma nuovo orario" secondary />
           </section>
-          <section className="card stack" aria-labelledby="annulla">
-            <h2 id="annulla">Annulla appuntamento</h2>
+          <section className="card stack" aria-labelledby="elimina">
+            <h2 id="elimina">Elimina appuntamento</h2>
             <details className="stack">
-              <summary className="button secondary">Vuoi annullare questo appuntamento?</summary>
-              <ActionForm action={cancelBooking.bind(null, booking.id, mode)} submit="Sì, annulla appuntamento" secondary>
-                <p>Una volta annullato, il tuo orario tornerà disponibile per gli altri clienti.</p>
+              <summary className="button secondary">Vuoi eliminare questo appuntamento?</summary>
+              <ActionForm key={booking.id} action={cancelBooking.bind(null, booking.id)} submit="Sì, elimina appuntamento" secondary>
+                <p>L’eliminazione è definitiva e libera l’orario se è ancora prenotabile.</p>
               </ActionForm>
             </details>
           </section>
         </>
-      ) : <p className="notice">Questo appuntamento non può più essere spostato o annullato online.</p>}
-      {mode === 'browser' && changeable && (
-        <section className="card stack" aria-labelledby="genera-link">
-          <h2 id="genera-link">Crea un nuovo link privato</h2>
-          <ActionForm action={renewPrivateLink.bind(null, booking.id)} submit="Crea nuovo link" secondary>
-            <p>Usalo per aprire la prenotazione da un altro dispositivo. Crearne uno nuovo rende inutilizzabile quello precedente.</p>
-          </ActionForm>
-        </section>
-      )}
-      <div className="row"><Link href="/" className="button secondary">Torna alla pagina Prenota</Link></div>
+      ) : <p className="notice">Questo appuntamento è già iniziato: non puoi più spostarlo o eliminarlo online.</p>}
+      <div className="row">
+        <Link href={managePath} className="button secondary" prefetch={false}>Torna alle mie prenotazioni</Link>
+        <Link href="/" className="button secondary">Torna alla pagina Prenota</Link>
+      </div>
     </div>
   )
 }

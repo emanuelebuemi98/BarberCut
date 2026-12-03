@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { ManageBooking, type ManageProps } from '@/features/pubblico/components/manage-booking'
+import { redirect } from 'next/navigation'
+import { managePath } from '@/features/pubblico/lib/booking'
 import { publicMetadata } from '@/features/pubblico/lib/metadata'
 
-export const metadata: Metadata = { ...publicMetadata, title: 'Prenotazione privata' }
+export const metadata: Metadata = publicMetadata
 
-export default function PrivateBookingPage(props: ManageProps) {
-  return <ManageBooking mode="link" {...props} />
+export default function LegacyBookingPage() {
+  redirect(managePath)
 }

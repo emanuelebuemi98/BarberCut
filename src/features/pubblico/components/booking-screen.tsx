@@ -32,13 +32,13 @@ export async function BookingScreen({ params, searchParams }: BookingProps) {
   const booking = !editing && selected && extrasValid ? { ...selected, total: selected.price.plus(extra ?? 0) } : null
   const calendar = booking ? await bookingCalendar(barber.id) : null
   const path = `/prenota/${encodeURIComponent(barber.id)}`
-  const editHref = `${path}?modifica=si${booking ? `&servizio=${booking.service}${booking.shampoo ? '&shampoo=si' : ''}` : ''}`
+  const editHref = `${path}?modifica=si${booking ? `&servizio=${booking.service}${shampoo ? '&shampoo=si' : ''}` : ''}`
 
   return (
     <div className="stack">
       <p><Link href="/">Tutti i barbieri</Link></p>
       <header className="hero stack">
-        <p className="eyebrow">Prenota con</p>
+        <p className="eyebrow">Prenota appuntamento con il barbiere:</p>
         <h1>{barber.account?.fullName ?? 'Barbiere'}</h1>
         {barber.address && <p className="muted">{barber.address}</p>}
       </header>
@@ -57,7 +57,7 @@ export async function BookingScreen({ params, searchParams }: BookingProps) {
             <p className="muted">Paghi di persona. <Link href={editHref} prefetch={false}>Modifica il servizio</Link></p>
           </section>
           <section className="card stack" aria-labelledby="orario">
-            <h2 id="orario">Orario e recapito</h2>
+            <h2 id="orario">Orario e dati della prenotazione</h2>
             <p className="muted">Orari italiani, da oggi ai prossimi 15 giorni compresi.</p>
             {calendar && (
               <SlotCalendarForm calendar={calendar} action={confirmBooking.bind(null, { barberId: barber.id, service: booking.service, shampoo, quote: euroAmount(booking.total) })} submit="Conferma prenotazione">
@@ -65,8 +65,7 @@ export async function BookingScreen({ params, searchParams }: BookingProps) {
                   <label>Nome<input name="firstName" autoComplete="given-name" required maxLength={80} /></label>
                   <label>Cognome<input name="lastName" autoComplete="family-name" required maxLength={80} /></label>
                 </div>
-                <label>Telefono<input name="phone" type="tel" autoComplete="tel" required maxLength={40} aria-describedby="telefono-aiuto" /></label>
-                <p id="telefono-aiuto" className="muted">Puoi avere un solo appuntamento attivo per numero. Non ti invieremo email o SMS.</p>
+                <p className="muted">Non ti invieremo email o SMS. Potrai gestire la prenotazione solo da questo browser.</p>
               </SlotCalendarForm>
             )}
             {calendar && !calendar.hasFree && <Link href="/" className="button secondary">Scegli un altro barbiere</Link>}

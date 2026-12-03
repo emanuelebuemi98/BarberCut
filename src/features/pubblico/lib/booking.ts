@@ -2,7 +2,6 @@ import type { Prisma } from '@/generated/prisma/client'
 import { SERVICE_LABELS } from '@/server/rules'
 
 export type Service = 'HAIR' | 'BEARD' | 'COMBO'
-export type AccessMode = 'browser' | 'link'
 export type ActionState = { error?: string }
 
 type Prices = { priceHair: Prisma.Decimal | null; priceBeard: Prisma.Decimal | null; priceCombo: Prisma.Decimal | null }
@@ -16,8 +15,14 @@ export function offeredServices(prices: Prices) {
   )
 }
 
-export const managePath = { browser: '/gestisci', link: '/prenotazioni' } as const
+export const managePath = '/gestisci'
 
-export function privateUrl(token: string) {
-  return `/prenotazioni/accesso#${encodeURIComponent(token)}`
+export function isBookingId(id: unknown): id is string {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id)
+}
+
+export function bookingDetailPath(id: string, outcome?: 'confermata' | 'spostata') {
+  const query = new URLSearchParams({ id })
+  if (outcome) query.set('esito', outcome)
+  return `${managePath}?${query}`
 }

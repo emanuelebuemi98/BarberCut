@@ -1,5 +1,4 @@
 import { Temporal } from '@js-temporal/polyfill'
-import { parsePhoneNumberFromString } from 'libphonenumber-js/max'
 
 export class DomainError extends Error {}
 export const SERVICE_LABELS: Record<string, string> = { HAIR: 'Taglio capelli', BEARD: 'Taglio barba', COMBO: 'Capelli e barba' }
@@ -13,11 +12,6 @@ export function localInstant(date: string, minute: number, disambiguation: 'reje
   const day = Temporal.PlainDate.from(date).add({ days: Math.floor(minute / 1440) })
   const time = new Temporal.PlainTime(Math.floor(minute % 1440 / 60), minute % 60)
   return new Date(day.toPlainDateTime(time).toZonedDateTime(ROME, { disambiguation }).epochMilliseconds)
-}
-export function normalizePhone(raw: string): string {
-  const phone = raw.length <= 40 ? parsePhoneNumberFromString(raw.trim(), { defaultCountry: 'IT', extract: false }) : undefined
-  if (!phone?.isValid() || phone.ext) throw new DomainError('Inserisci un numero di telefono valido.')
-  return phone.number
 }
 export type Weekly = { weekday: number; startMinute: number; endMinute: number }
 export type Absence = { startDate: string; endDate: string; publicAsVacation?: boolean }

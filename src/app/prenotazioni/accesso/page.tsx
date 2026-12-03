@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
-import { PrivateAccessScreen } from '@/features/pubblico/components/private-access-screen'
+import { redirect } from 'next/navigation'
+import { managePath } from '@/features/pubblico/lib/booking'
 import { publicMetadata } from '@/features/pubblico/lib/metadata'
 
-export const metadata: Metadata = { ...publicMetadata, title: 'Apri prenotazione privata' }
+export const metadata: Metadata = publicMetadata
 
-export default function PrivateAccessPage() {
-  return <PrivateAccessScreen />
+export default function LegacyBookingAccessPage() {
+  // Il frammento vuoto evita di ereditare il frammento del vecchio URL.
+  redirect(`${managePath}#`)
 }

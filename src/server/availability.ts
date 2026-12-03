@@ -12,7 +12,7 @@ export const formatSlot = (start: Date, end: Date) => `${day.format(start)} · $
 async function readAvailability(barberId: string, first: string, days: number, now: Date, excludeId?: string) {
   const client = db()
   const [barber, appointments] = await client.$transaction([
-    client.barber.findUnique({ where: { id: barberId }, select: { dayOff: true, schedule: true } }),
+    client.barber.findUnique({ where: { id: barberId }, select: { schedule: true } }),
     client.appointment.findMany({ where: { barberId, status: 'CONFIRMED', id: excludeId ? { not: excludeId } : undefined,
       start: { lt: localInstant(addDays(first, days + 1), 0, 'compatible') }, end: { gt: localInstant(first, 0, 'compatible') } }, select: { start: true, end: true } }),
   ], { isolationLevel: 'RepeatableRead' })
