@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { availableSlots } from "@/server/availability";
-import { db } from "@/server/db";
 import { localDate } from "@/server/rules";
 import { cancelAppointment, markAppointment, moveAppointment } from "../actions";
 import { requireBarber } from "../lib/access";
-import { calendarLabel, isDate, param, today, type Search } from "../lib/calendar";
+import { calendarLabel, isDate, param, type Search } from "../lib/calendar";
+import { readAppointment } from "../lib/calendar-data";
 import { ActionForm } from "./action-form";
 import { AppointmentInfo } from "./appointment-info";
 import { PickDate, PickSlot } from "./slot-fields";
@@ -14,15 +14,13 @@ import { StaffShell } from "./staff-shell";
 export async function AppointmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Search }) {
   const barberId = await requireBarber();
   const { id } = await params;
-  const appointment = await db().appointment.findFirst({
-    where: { id, barberId },
-  });
+  const appointment = await readAppointment(barberId, id);
   if (!appointment) notFound();
 
   const query = await searchParams;
   const result = param(query, "esito");
   const now = new Date();
-  const min = today();
+  const min = localDate(now);
   const originalDay = localDate(appointment.start);
   const requested = param(query, "data");
   const chosen = requested && isDate(requested) ? requested : originalDay;
@@ -35,16 +33,14 @@ export async function AppointmentPage({ params, searchParams }: { params: Promis
   const path = `/agenda/${encodeURIComponent(appointment.id)}`;
 
   return (
-    <StaffShell role="BARBER" active="/agenda">
+    <StaffShell role="BARBER" active="/rubrica">
       <section className="card stack">
-        <Link href={`/agenda?data=${originalDay}`}>Torna all’agenda</Link>
+        <Link href={`/rubrica?data=${originalDay}`}>Torna alla rubrica</Link>
         <h1>Appuntamento</h1>
-        {result === "creato" && <p className="notice" role="status">Appuntamento creato.</p>}
         {result === "spostato" && <p className="notice" role="status">Appuntamento spostato.</p>}
-        {result === "annullato" && <p className="notice" role="status">Appuntamento annullato.</p>}
         {result === "aggiornato" && <p className="notice" role="status">Stato aggiornato.</p>}
+        <h2>{appointment.firstName} {appointment.lastName}</h2>
         <AppointmentInfo appointment={appointment} />
-        <p>{appointment.firstName} {appointment.lastName} · <a href={`tel:${appointment.phone}`}>{appointment.phone}</a></p>
         {!confirmed && <p className="muted">Questo appuntamento fa parte dello storico.</p>}
       </section>
       {canMove && (
@@ -71,10 +67,12 @@ export async function AppointmentPage({ params, searchParams }: { params: Promis
           ) : (
             <>
               <p className="muted">Dopo la fine prevista potrai segnare l’appuntamento come completato o non effettuato.</p>
-              <details>
-                <summary>Annulla appuntamento</summary>
-                <p>Confermando l’annullamento, l’appuntamento resta nello storico. Uno slot futuro torna libero se ancora prenotabile.</p>
-                <ActionForm action={cancelAppointment.bind(null, appointment.id)} submit="Conferma annullamento" />
+              <details className="destructive staff-details">
+                <summary>Elimina appuntamento</summary>
+                <div className="stack">
+                  <p>L’appuntamento verrà eliminato dalla rubrica. Se l’orario è ancora prenotabile, tornerà libero.</p>
+                  <ActionForm action={cancelAppointment.bind(null, appointment.id)} submit="Conferma eliminazione" destructive />
+                </div>
               </details>
             </>
           )}

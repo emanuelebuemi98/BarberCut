@@ -64,7 +64,7 @@ export async function AdminPage({ searchParams }: { searchParams: Search }) {
               <details className="staff-details destructive">
                 <summary>Elimina barbiere</summary>
                 <ActionForm action={removeBarber.bind(null, barber.id)} submit="Elimina definitivamente" destructive>
-                  <p>Verranno eliminati il profilo di {name}, l’account, le sessioni e tutti gli appuntamenti, compresi quelli futuri, con i relativi recapiti e link privati. Non si può annullare.</p>
+                  <p>Verranno eliminati il profilo di {name}, l’account, le sessioni e tutti gli appuntamenti, compresi quelli futuri, con i relativi nominativi. Non si può annullare.</p>
                   <label>Digita <strong>{account.nickname}</strong> per confermare
                     <input name="confirmation" required maxLength={32} autoComplete="off" autoCapitalize="none" spellCheck={false} />
                   </label>

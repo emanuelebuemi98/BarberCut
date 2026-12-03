@@ -1,0 +1,172 @@
+.layout {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.calendar {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+
+.monthHeader {
+  display: grid;
+  grid-template-columns: var(--touch) minmax(0, 1fr) var(--touch);
+  align-items: center;
+  gap: .25rem;
+  text-align: center;
+}
+
+.month {
+  font-variant-numeric: tabular-nums;
+}
+
+.month::first-letter,
+.dateHeading::first-letter {
+  text-transform: uppercase;
+}
+
+.monthButton,
+.day {
+  display: grid;
+  min-height: var(--touch);
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  color: var(--ink);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.monthButton {
+  border-color: var(--control-line);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.monthButton:hover,
+.day:hover {
+  border-color: var(--brand);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.days {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px 3px;
+}
+
+.days :is(th, td) {
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+
+.days th {
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 650;
+}
+
+.day {
+  font-size: .9rem;
+}
+
+.day[data-today] {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  font-weight: 700;
+}
+
+.day[aria-current="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 700;
+}
+
+.day:focus-visible,
+.monthButton:focus-visible {
+  outline-offset: 0;
+}
+
+.today {
+  justify-self: center;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .55rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.slot {
+  display: flex;
+  align-items: start;
+  gap: .55rem;
+  min-height: var(--touch);
+  padding: .6rem;
+  border: 1px solid var(--control-line);
+  border-radius: .5rem;
+  background: var(--card);
+  font-size: .9rem;
+  font-weight: 400;
+}
+
+label.slot:has(input:enabled) {
+  cursor: pointer;
+}
+
+.slot:has(input:checked) {
+  border-color: var(--brand);
+  background: var(--wash);
+}
+
+.slot input {
+  flex: none;
+  margin-top: .2rem;
+}
+
+.slotTime {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.slotState {
+  display: block;
+  color: var(--muted);
+}
+
+.slot[data-occupied] {
+  border-color: var(--occupied-line);
+  background: var(--occupied-bg);
+  color: var(--occupied-text);
+}
+
+.slot[data-occupied] .slotState {
+  color: inherit;
+}
+
+.slot[data-past] {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+@media (min-width: 54rem) {
+  .layout {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .day[aria-current="true"],
+  .slot:has(input:checked) {
+    border: 2px solid Highlight;
+  }
+}

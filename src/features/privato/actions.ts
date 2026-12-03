@@ -48,7 +48,7 @@ export async function registerStaff(_previous: FormState, form: FormData): Promi
 
 export async function logout() {
   await signOut();
-  redirect("/login");
+  redirect("/");
 }
 
 export async function saveProfile(_previous: FormState, form: FormData): Promise<FormState> {
@@ -76,23 +76,20 @@ export async function saveSchedule(_previous: FormState, form: FormData): Promis
   if (session?.account.role !== "BARBER" || !session.account.barberId) redirect("/login");
   const barberId = session.account.barberId;
   let canceled: number;
+  let revision: string;
   try {
     const result = await updateSchedule(barberId, parseScheduleDraft(form.get("draft")), session.token, text(form, "confirmation") || undefined);
     if (result.confirmation) return { confirmation: result.confirmation };
-    canceled = result.canceled;
+    ({ canceled, revision } = result);
   } catch (error) {
     return formFailure(error);
   }
   revalidatePath("/orari");
-  refreshAgenda();
+  refreshAgenda(barberId);
   revalidatePath("/agenda/[id]", "page");
-  revalidatePath("/amministrazione/barbieri/[id]/[vista]", "page");
-  revalidatePath(`/prenota/${encodeURIComponent(barberId)}`);
-  revalidatePath("/gestisci");
-  revalidatePath("/prenotazioni");
-  if (canceled === 1) return { success: "Orari e ferie salvati. Un appuntamento è stato annullato." };
-  if (canceled > 1) return { success: `Orari e ferie salvati. ${canceled} appuntamenti sono stati annullati.` };
-  return { success: "Orari e indisponibilità aggiornati." };
+  if (canceled === 1) return { revision, success: "Disponibilità salvata. Un appuntamento è stato eliminato." };
+  if (canceled > 1) return { revision, success: `Disponibilità salvata. ${canceled} appuntamenti sono stati eliminati.` };
+  return { revision, success: "Disponibilità salvata." };
 }
 
 export async function saveAdminName(_previous: FormState, form: FormData): Promise<FormState> {
@@ -120,7 +117,6 @@ export async function removeBarber(targetId: string, _previous: FormState, form:
   revalidatePath("/amministrazione/barbieri/[id]/[vista]", "page");
   revalidatePath(`/prenota/${encodeURIComponent(targetId)}`);
   revalidatePath("/gestisci");
-  revalidatePath("/prenotazioni");
   revalidatePath("/");
   redirect("/amministrazione?esito=eliminato");
 }
@@ -135,36 +131,37 @@ export async function replaceBarberCode(targetId: string): Promise<FormState> {
   }
 }
 
-function refreshAgenda() {
+function refreshAgenda(barberId: string) {
   revalidatePath("/agenda");
-  revalidatePath("/agenda/nuovo");
   revalidatePath("/rubrica");
-  revalidatePath("/");
+  revalidatePath("/amministrazione/barbieri/[id]/[vista]", "page");
+  revalidatePath(`/prenota/${encodeURIComponent(barberId)}`);
+  revalidatePath("/gestisci");
 }
 
 export async function bookManually(_previous: FormState, form: FormData): Promise<FormState> {
   const barberId = await requireBarber();
-  let id: string;
+  let start: string;
   try {
     const choice = required(form, "choice", "Servizio");
     const selected = /^(HAIR|BEARD|COMBO):(0|1):([^:]+)$/.exec(choice);
     if (!selected) throw new FormError("Scegli un servizio valido.");
-    ({ id } = await book({
+    start = required(form, "start", "Orario");
+    await book({
       barberId,
-      start: required(form, "start", "Orario"),
+      start,
       firstName: required(form, "firstName", "Nome"),
       lastName: required(form, "lastName", "Cognome"),
-      phone: required(form, "phone", "Telefono"),
       service: selected[1],
       shampoo: selected[2] === "1",
       quote: selected[3],
       origin: "MANUAL",
-    }));
+    });
   } catch (error) {
     return formFailure(error);
   }
-  refreshAgenda();
-  redirect(`/agenda/${encodeURIComponent(id)}?esito=creato`);
+  refreshAgenda(barberId);
+  redirect(`/agenda?data=${localDate(new Date(start))}`);
 }
 
 export async function moveAppointment(id: string, _previous: FormState, form: FormData): Promise<FormState> {
@@ -176,21 +173,22 @@ export async function moveAppointment(id: string, _previous: FormState, form: Fo
   } catch (error) {
     return formFailure(error);
   }
-  refreshAgenda();
+  refreshAgenda(barberId);
   revalidatePath(`/agenda/${encodeURIComponent(id)}`);
   redirect(`/agenda/${encodeURIComponent(id)}?data=${localDate(new Date(start))}&esito=spostato`);
 }
 
 export async function cancelAppointment(id: string): Promise<FormState> {
   const barberId = await requireBarber();
+  let start: Date;
   try {
-    await cancel(id, { barberId });
+    ({ start } = await cancel(id, { barberId }));
   } catch (error) {
     return formFailure(error);
   }
-  refreshAgenda();
+  refreshAgenda(barberId);
   revalidatePath(`/agenda/${encodeURIComponent(id)}`);
-  redirect(`/agenda/${encodeURIComponent(id)}?esito=annullato`);
+  redirect(`/rubrica?data=${localDate(start)}&esito=eliminato`);
 }
 
 export async function markAppointment(id: string, status: "COMPLETED" | "NO_SHOW"): Promise<FormState> {
@@ -201,7 +199,7 @@ export async function markAppointment(id: string, status: "COMPLETED" | "NO_SHOW
   } catch (error) {
     return formFailure(error);
   }
-  refreshAgenda();
+  refreshAgenda(barberId);
   revalidatePath(`/agenda/${encodeURIComponent(id)}`);
   redirect(`/agenda/${encodeURIComponent(id)}?esito=aggiornato`);
 }

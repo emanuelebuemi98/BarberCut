@@ -345,7 +345,6 @@ th, td { text-align: left; border-bottom: 1px solid var(--line); padding: .55rem
 .staff-details { border-top: 1px solid var(--line); }
 .staff-details summary { align-content: center; min-height: var(--touch); padding-block: .6rem; color: var(--brand); font-weight: 675; }
 .staff-details[open] summary { margin-bottom: .5rem; }
-.contact-card a[href^='tel:'] { font-variant-numeric: tabular-nums; }
 
 @media (min-width: 54rem) {
   .booking-hero { padding-inline-end: 24%; }

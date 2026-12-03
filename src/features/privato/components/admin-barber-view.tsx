@@ -29,7 +29,7 @@ export async function AdminBarberView({ params, searchParams }: {
   if (!views.some(([key]) => key === vista)) notFound();
   const barber = await db().barber.findUnique({
     where: { id, account: { is: { role: "BARBER" } } },
-    select: { id: true, address: true, dayOff: true, schedule: true, priceHair: true, priceBeard: true, priceCombo: true, priceShampoo: true,
+    select: { id: true, address: true, schedule: true, priceHair: true, priceBeard: true, priceCombo: true, priceShampoo: true,
       account: { select: { fullName: true, nickname: true } } },
   });
   if (!barber?.account) notFound();
@@ -46,7 +46,7 @@ export async function AdminBarberView({ params, searchParams }: {
         {views.map(([key, label]) => <Link key={key} className="button secondary" href={`${base}/${key}`} aria-current={vista === key ? "page" : undefined}>{label}</Link>)}
       </nav>
       {vista === "agenda" && <Agenda barberId={barber.id} barberName={name} base={`${base}/agenda`} query={await searchParams} />}
-      {vista === "rubrica" && <AddressBook barberId={barber.id} barberName={name} />}
+      {vista === "rubrica" && <AddressBook barberId={barber.id} barberName={name} base={`${base}/rubrica`} query={await searchParams} />}
       {schedule && (
         <>
           <section className="card stack">

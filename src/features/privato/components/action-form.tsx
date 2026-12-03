@@ -6,7 +6,7 @@ import type { FormState, StaffAction } from "../lib/forms";
 export function ActionForm({ action, children, submit, destructive = false }: {
   action: StaffAction;
   children?: ReactNode;
-  submit: string;
+  submit?: string;
   destructive?: boolean;
 }) {
   const [state, dispatch, pending] = useActionState(action, {} as FormState);
@@ -14,6 +14,7 @@ export function ActionForm({ action, children, submit, destructive = false }: {
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!submit || pending) return;
     // Conserva i campi quando il server rifiuta il salvataggio.
     const data = new FormData(event.currentTarget);
     startTransition(() => dispatch(data));
@@ -23,9 +24,9 @@ export function ActionForm({ action, children, submit, destructive = false }: {
   return (
     <form action={dispatch} onSubmit={onSubmit} className="stack" aria-busy={pending}>
       {children}
-      <div className="row">
+      {submit && <div className="row">
         <button type="submit" className={destructive ? "button destructive" : "button"} disabled={pending}>{pending ? "Attendi…" : submit}</button>
-      </div>
+      </div>}
       {!pending && state.error && <p className="error" role="alert">{state.error}</p>}
       {!pending && state.success && <p className="notice" role="status">{state.success}</p>}
       {code && (

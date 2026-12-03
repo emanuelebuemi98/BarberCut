@@ -1,10 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { localDate } from "@/server/rules";
+import { localDate, ROME } from "@/server/rules";
 
-const zone = "Europe/Rome";
 export const weekdays = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
 
-const dateLabel = new Intl.DateTimeFormat("it-IT", { dateStyle: "full", timeZone: zone });
+const dateLabel = new Intl.DateTimeFormat("it-IT", { dateStyle: "full", timeZone: ROME });
 
 export type Search = Promise<Record<string, string | string[] | undefined>>;
 export type SearchValues = Awaited<Search>;
@@ -31,26 +30,17 @@ export function agendaDate(value?: string) {
   return value && isDate(value) ? value : today();
 }
 
-export function midnight(date: Temporal.PlainDate) {
-  return new Date(date.toZonedDateTime(zone).epochMilliseconds);
+function midnight(date: Temporal.PlainDate) {
+  return new Date(date.toZonedDateTime(ROME).epochMilliseconds);
 }
 
 export function calendarLabel(date: string) {
   return dateLabel.format(midnight(Temporal.PlainDate.from(date)));
 }
 
-export function agendaRange(date: string, week: boolean) {
-  const selected = Temporal.PlainDate.from(date);
-  const first = week ? selected.subtract({ days: selected.dayOfWeek - 1 }) : selected;
-  const length = week ? 7 : 1;
-  const days = Array.from({ length }, (_, day) => first.add({ days: day }).toString()).filter(isDate);
-  return {
-    start: midnight(first),
-    end: midnight(first.add({ days: length })),
-    previous: first.subtract({ days: length }).toString(),
-    next: first.add({ days: length }).toString(),
-    days,
-  };
+export function dayBounds(date: string) {
+  const day = Temporal.PlainDate.from(date);
+  return { start: midnight(day), end: midnight(day.add({ days: 1 })) };
 }
 
 export function clockMinute(minute: number) {
