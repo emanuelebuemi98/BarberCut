@@ -19,7 +19,7 @@ Il progetto è un’app Next.js con Server Components per la lettura e Server Ac
 
 ## Modello dati
 
-Quattro tabelle applicative: `utenti` per nome completo, nickname, ruolo e credenziali, `indicazioni_barbieri` per indirizzo, listino e orari, `appuntamenti` per prenotazioni, recapiti e accesso cliente e `sessioni` per gli accessi del personale. Prisma espone nomi TypeScript indipendenti e conserva il proprio registro delle migrazioni. La rubrica si ricava dagli appuntamenti del singolo barbiere, non da un’anagrafica separata.
+Quattro tabelle applicative: `utenti` per nome completo, nickname, ruolo e credenziali, `indicazioni_barbieri` per indirizzo, listino e orari, `appuntamenti` per prenotazioni, nominativi e accesso cliente e `sessioni` per gli accessi del personale. Prisma espone nomi TypeScript indipendenti e conserva il proprio registro delle migrazioni. La rubrica si ricava dagli appuntamenti del singolo barbiere, non da un’anagrafica separata.
 
 BarberCut non ha un’entità «salone». Per il pilota il fuso orario è `Europe/Rome`.
 
@@ -27,17 +27,16 @@ BarberCut non ha un’entità «salone». Per il pilota il fuso orario è `Europ
 - **Profilo barbiere:** nominativo pubblico e indirizzo facoltativo (via e civico). I dati di accesso non sono esposti dal profilo.
 - **Listino:** servizi e prezzi per barbiere, con shampoo come aggiunta opzionale. PostgreSQL conserva gli importi in euro con due decimali (`NUMERIC(12,2)`); l’app somma e confronta i prezzi con `Decimal`. L’appuntamento conserva il servizio, gli extra e il prezzo totale concordato, indipendentemente dalle modifiche al listino.
 - **Slot e indisponibilità:** intervalli settimanali scelti dal barbiere, con giorno libero, pause e assenze. Uno slot intero è occupato da una sola prenotazione; gli intervalli possono essere adiacenti ma non sovrapposti.
-- **Identità di prenotazione:** riferimento interno univoco al numero normalizzato in formato internazionale (ad esempio con il prefisso `+39` per i numeri italiani). Serve per il limite di una prenotazione, non autorizza l’accesso e non è un account cliente.
-- **Cliente in rubrica:** scheda legata a un solo barbiere, con nome, cognome e telefono. Lo storico di un barbiere non si unisce a quello di un altro quando il numero coincide.
-- **Appuntamento:** barbiere, cliente della rubrica corrispondente, slot, servizio, extra, prezzo, stato e origine. Annullarlo libera l’occupazione e conserva lo storico.
+- **Rubrica:** calendario degli appuntamenti del singolo barbiere. Gli omonimi non vengono uniti in schede cliente.
+- **Appuntamento:** barbiere, nome e cognome del cliente, slot, servizio, extra, prezzo, stato e origine. Eliminarlo rimuove la riga e libera l’occupazione, purché lo slot sia ancora prenotabile.
 
 ## Regole da applicare sul server
 
 1. **Nessuno slot doppio.** Ricontrollare slot, servizio, pause e assenze prima di confermare. Il database deve impedire occupazioni concorrenti dello stesso slot e sovrapposizioni in agenda; le modifiche di disponibilità non devono invalidare silenziosamente prenotazioni già confermate.
-2. **Una prenotazione attiva per numero.** Prenotazioni online e manuali passano dallo stesso controllo. Serializzare per identità di prenotazione le modifiche che incidono sul limite, verificando stato e fine dell’appuntamento nella stessa transazione che salva la modifica. Due richieste concorrenti con la stessa identità non devono riuscire entrambe.
-3. **Browser e link separati dal telefono.** Il browser ritrova la prenotazione tramite un cookie di sessione dedicato, non tramite fingerprinting. Il link mostrato a schermo usa un token casuale con scadenza, limitato al singolo appuntamento; il server conserva solo la rappresentazione necessaria a verificarlo. Né il nome né il telefono costituiscono una prova d’identità. Il rifiuto di una prenotazione per numero già impegnato non divulga il barbiere, l’orario o i dati della prenotazione esistente. Limitare le richieste al modulo pubblico per ridurre abusi; senza verifica del numero restano possibili errori o prenotazioni inserite con il numero altrui.
-4. **Annullamento e spostamento atomici.** Le modifiche richiedono un’azione esplicita autorizzata. L’annullamento aggiorna lo stato e libera contestualmente lo slot. Lo spostamento conferma il nuovo slot prima di perdere quello vecchio: se la transazione fallisce, non cambia nulla.
+2. **Più appuntamenti per cliente.** Prenotazioni online e manuali passano dallo stesso controllo di disponibilità, serializzato per barbiere. Nome e cognome non identificano univocamente il cliente e non limitano le nuove prenotazioni.
+3. **Accesso dal browser originale.** Il browser ritrova gli appuntamenti tramite un cookie dedicato; il server memorizza soltanto l’impronta della sessione cliente. Non vengono emessi link privati o token per singolo appuntamento. Un ID o un nominativo da soli non autorizzano letture o modifiche.
+4. **Eliminazione e spostamento atomici.** Le modifiche richiedono un’azione esplicita autorizzata. La cancellazione rimuove la riga dell’appuntamento e il relativo accesso cliente. Lo spostamento verifica il nuovo slot prima di rilasciare quello vecchio: se la transazione fallisce, non cambia nulla.
 5. **Fuso orario esplicito.** Orari e giorno libero si interpretano nel fuso di BarberCut. Gli appuntamenti si salvano come istanti. Il limite online è da oggi a oggi più 15 giorni di calendario inclusi, non 360 ore, sia nella ricerca sia al salvataggio.
-6. **Permessi per barbiere.** Il server verifica ruolo e proprietà delle risorse a ogni richiesta. Solo l’amministratore ha una vista generale. Nessun nominativo cliente, telefono o dettaglio privato compare negli orari pubblici o nei log applicativi; anche codici e token sono esclusi dai log.
+6. **Permessi per barbiere.** Il server verifica ruolo e proprietà delle risorse a ogni richiesta. Solo l’amministratore ha una vista generale. Nessun nominativo, servizio prenotato o altro dettaglio privato compare negli slot pubblici o nei log applicativi; anche codici e token sono esclusi dai log.
 
 Database di sviluppo e produzione restano separati. Nel repository entrano solo esempi fittizi, mai numeri reali, credenziali o copie del database. L’MVP non integra provider email o SMS.

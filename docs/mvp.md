@@ -8,50 +8,48 @@ BarberCut è una piattaforma per più barbieri. Non si crea né si amministra un
 
 | Pagina | Chi la usa | Cosa può fare |
 | --- | --- | --- |
-| Prenota (`/`) | Chiunque, senza account | Sceglie barbiere, servizio e slot libero; inserisce nome, cognome e telefono. |
-| Gestisci prenotazione | Cliente riconosciuto sul browser usato per prenotare, oppure chi ha conservato il link privato | Consulta, sposta o annulla il proprio appuntamento. Nessuna email o SMS. |
-| Registrati come barbiere (`/registrati`) | Chi ha ricevuto l’invito | Inserisce nome completo e nickname e sceglie un codice segreto individuale. |
-| Accedi (`/login`) | Amministratore e barbieri registrati | Accede con nickname e codice. L’app riconosce il ruolo: Amministrazione per l’admin, Agenda personale per il barbiere. |
-| Amministrazione (`/amministrazione`) | Solo l’amministratore autenticato | Consulta profili, agende e rubriche; ripristina l’accesso o elimina definitivamente un barbiere con tutti i suoi dati collegati, confermando il nickname. |
+| Prenota (`/`) | Chiunque, senza account | Sceglie barbiere, servizio e slot libero; inserisce nome e cognome. |
+| Le mie prenotazioni (`/gestisci`) | Chi usa il browser da cui sono state fatte le prenotazioni | Vede gli appuntamenti attivi di quel browser e può spostarli o eliminarli singolarmente. |
+| Registrati come barbiere (`/registrati`) | Chi ha ricevuto l’invito | Inserisce nome completo e nickname e sceglie una password individuale. |
+| Accedi (`/login`) | Amministratore e barbieri registrati | Accede con nickname e password. L’app apre Amministrazione o Agenda in base al ruolo. |
+| Agenda (`/agenda`) | Il barbiere autenticato | Inserisce direttamente gli appuntamenti presi a voce o tramite messaggio. |
+| Rubrica (`/rubrica`) | Il barbiere autenticato | Consulta e gestisce gli appuntamenti del giorno scelto. |
+| Amministrazione (`/amministrazione`) | Solo l’amministratore autenticato | Consulta profili e calendari, ripristina l’accesso o elimina definitivamente un barbiere con tutti i dati collegati, confermando il nickname. |
 
-`BARBER_INVITE_CODE` è un invito condiviso, verificato solo alla registrazione. Il login usa il codice segreto individuale, che deve essere diverso dall’invito.
+`BARBER_INVITE_CODE` è un invito condiviso, verificato solo alla registrazione. La password individuale deve essere diversa dall’invito.
 
 ## Flusso cliente
 
-1. Sceglie un barbiere. Vede il nominativo, l’eventuale indirizzo e il listino. Seleziona **Taglio capelli**, **Taglio barba** o **Capelli e barba** tra i servizi offerti e può aggiungere **Shampoo** se disponibile. Vede il prezzo totale prima di confermare e paga di persona.
-2. Sceglie uno slot libero, inserisce nome, cognome e numero di telefono. Il server verifica che lo slot sia ancora disponibile e che il numero non abbia un appuntamento attivo. Se i controlli passano, la conferma è immediata: non serve l’approvazione del barbiere.
-3. Vede la conferma con il pulsante **Gestisci prenotazione**. Lo stesso browser ritrova l’appuntamento alla visita successiva. Il cliente può anche copiare e salvare il link privato mostrato a schermo per aprirlo da un altro dispositivo o dopo aver cancellato i cookie. Non viene inviato alcun messaggio.
-4. Può **spostare** l’appuntamento su un altro slot libero dello stesso barbiere oppure **annullarlo**. Se lo spostamento fallisce, conserva lo slot precedente. L’annullamento libera subito lo slot se è ancora prenotabile; l’appuntamento scompare da «La mia prenotazione», mentre il gestionale conserva lo stato «Annullato».
+1. Sceglie un barbiere. Vede il nominativo, l’eventuale indirizzo e il listino. Seleziona **Taglio capelli**, **Taglio barba** o **Capelli e barba** tra i servizi offerti e può aggiungere **Shampoo**. Vede il totale prima di confermare e paga di persona.
+2. Sceglie uno slot libero e inserisce nome e cognome. Il server verifica la disponibilità; non serve l’approvazione del barbiere. Si possono prendere più appuntamenti nella finestra disponibile. Gli omonimi non si bloccano a vicenda.
+3. Lo stesso browser ritrova le prenotazioni attive. Non vengono inviati email o SMS.
+4. Può **spostare** un appuntamento su un altro slot libero dello stesso barbiere o **eliminarlo** prima dell’inizio. Se lo spostamento fallisce, conserva lo slot precedente. L’eliminazione è definitiva: non rimane una voce nello storico e lo slot torna libero se è ancora prenotabile. Gli altri appuntamenti restano intatti.
 
 ### Finestra di prenotazione online
 
-Si può scegliere da **oggi a oggi + 15 giorni di calendario**, estremi inclusi, nel fuso `Europe/Rome`. Il 2 dicembre, per esempio, si può scegliere dal 2 al 17 dicembre compreso. Gli orari già passati non si possono scegliere. Lo stesso limite vale per gli spostamenti online.
+Si può scegliere da **oggi a oggi + 15 giorni di calendario**, estremi inclusi, nel fuso `Europe/Rome`. Il 2 dicembre, per esempio, si può scegliere dal 2 al 17 dicembre compreso. Gli orari già passati non si possono scegliere. Lo stesso limite vale per gli spostamenti online. La prenotazione manuale del barbiere può andare oltre questo limite.
 
-### Una prenotazione attiva per numero
+### Accesso alla prenotazione
 
-Lo stesso numero di telefono può avere **una sola prenotazione attiva** in tutta BarberCut, anche se il cliente cambia giorno, barbiere, dispositivo o browser. Un appuntamento confermato conta fino alla fine prevista o all’annullamento. Poi il cliente può prenotare di nuovo, con lo stesso barbiere o con un altro.
+Nome e cognome servono al barbiere, non sono credenziali. L’accesso alla lista richiede il cookie del browser che ha prenotato. Non viene generato un link privato. Da un altro browser o dopo aver cancellato i cookie, il cliente deve rivolgersi al barbiere. Le prenotazioni manuali non compaiono nella lista cliente.
 
-Il numero viene usato per il blocco, non come credenziale. Due persone che condividono un numero non possono avere appuntamenti attivi contemporaneamente. Il telefono non è verificato: usare un altro numero aggira il controllo. Chi perde sia il link privato sia l’accesso al browser di prenotazione deve rivolgersi al barbiere; conoscere nome e telefono non basta per aprire o annullare una prenotazione.
+## Agenda, disponibilità, listino e rubrica
 
-## Agenda, listino e rubrica del barbiere
-
-- Ogni barbiere imposta gli **slot prenotabili** della propria settimana, ad esempio 09:00–10:00 e 10:00–11:00. Ogni prenotazione occupa uno slot intero. Può lasciare una fascia non prenotabile per la pausa pranzo, ad esempio 13:00–14:00, e scegliere il proprio **giorno libero settimanale**.
-- Imposta giorno, inizio, fine e durata delle fasce di lavoro; BarberCut ricava gli slot interi. Le pause settimanali si impostano per giorno, inizio e fine. Le modifiche a orari, pause e giorno libero non si salvano se entrano in conflitto con appuntamenti confermati ancora attivi.
-- Le ferie sono facoltative e comprendono entrambe le date indicate. Nel calendario pubblico i giorni di ferie sono barrati e non prenotabili. Se il periodo include appuntamenti confermati non ancora iniziati, il barbiere vede il conteggio e deve confermare l’annullamento prima di salvare. Gli appuntamenti restano nello storico come annullati, non più nella gestione cliente. Non vengono inviate notifiche.
-- Decide quali servizi offrire e con quali prezzi: **capelli**, **barba**, **capelli e barba** e **shampoo** come aggiunta facoltativa. I prezzi già concordati non cambiano quando si aggiorna il listino.
-- Vede i clienti che hanno appuntamenti con lui, non quelli degli altri. Può registrare anche gli appuntamenti presi a voce, con nome, cognome e telefono, e gestire gli appuntamenti della propria agenda.
-- Se un cliente torna con un altro barbiere, gli appuntamenti precedenti restano solo nella rubrica del barbiere originario. Il pubblico non vede rubriche o nominativi dei clienti.
+- Da **Agenda** il barbiere sceglie un giorno e uno slot libero, poi inserisce nome, cognome e servizio. Gli slot occupati non sono selezionabili e mostrano nominativo, servizio ed eventuale shampoo. Non vengono inviate notifiche o messaggi WhatsApp.
+- In **Rubrica** sceglie una data e vede gli appuntamenti e i relativi servizi in ordine di orario. Ogni appuntamento ha una voce propria anche in caso di omonimia. I completati e le mancate presentazioni restano consultabili. Dal dettaglio può gestire un appuntamento esistente.
+- In **Disponibilità** sceglie giorni di lavoro, apertura, chiusura, durata e pausa pranzo. Gli slot ripartono dalla fine della pausa, senza attraversarla. L’ultimo slot può essere più breve per arrivare alla chiusura. Le modifiche a orari, pause e giorni lavorativi non si salvano se entrano in conflitto con appuntamenti confermati ancora attivi.
+- Le ferie sono facoltative e includono entrambe le date indicate. Nel calendario pubblico quei giorni sono barrati e non prenotabili. Se ci sono appuntamenti confermati non ancora iniziati, il barbiere vede il conteggio e deve confermarne l’eliminazione definitiva prima di salvare. Non vengono inviate notifiche.
+- Il barbiere imposta i prezzi di **capelli**, **barba**, **capelli e barba** e **shampoo** come aggiunta facoltativa. I prezzi concordati non cambiano aggiornando il listino.
 
 ## Criteri di accettazione
 
-- Due richieste contemporanee per lo stesso slot non possono entrambe riuscire. Lo stesso vale per due prenotazioni contemporanee con lo stesso numero, anche per barbieri o giorni diversi. Lo stesso numero scritto con spazi o con il prefisso italiano dove sottinteso conta una sola volta.
-- Un cliente ritrova l’appuntamento sul browser usato per prenotare. Su un altro dispositivo può aprirlo con il link salvato, ma digitare nome e telefono non gli dà accesso all’appuntamento.
-- Annullando una prenotazione si libera subito lo slot per un altro cliente, se è ancora futuro e prenotabile, e il numero del cliente può essere usato per una nuova prenotazione. Aprire il link da solo non annulla nulla.
-- Il 2 dicembre si può scegliere fino al 17 incluso; dal 3 dicembre il 18 entra nella finestra. Una pausa o un giorno libero non compaiono tra le disponibilità del barbiere.
-- Il riepilogo mostra il prezzo del servizio e l’eventuale aggiunta dello shampoo. Modificare il listino non cambia il prezzo di una prenotazione già confermata.
-- Solo chi conosce l’invito può registrarsi come barbiere. L’invito non consente il login. Ogni barbiere può aprire solo la propria agenda e rubrica, anche cambiando l’indirizzo o i parametri della richiesta.
+- Due richieste contemporanee per lo stesso slot non possono entrambe riuscire. Si possono invece prenotare più slot distinti anche con lo stesso nominativo.
+- Nel calendario pubblico gli slot occupati non mostrano i nomi o i servizi degli altri clienti.
+- Dopo l’eliminazione, l’appuntamento sparisce da Agenda, Rubrica e gestione cliente; gli altri appuntamenti restano disponibili per la gestione.
+- Un riposo, una pausa o un giorno di ferie non offrono slot prenotabili.
+- Solo chi conosce l’invito può registrarsi come barbiere. L’invito non consente il login. Ogni barbiere può aprire solo il proprio calendario, anche cambiando l’indirizzo o i parametri della richiesta.
 
 ## Da definire prima del lancio
 
-- Eventuali termini minimi per prenotare, spostare o annullare in giornata. In ogni caso non si può intervenire su un appuntamento già iniziato dal link cliente.
-- Informativa e tempi di conservazione di telefono e storico. Non si usano i numeri per invii automatici o promozioni in questa versione.
+- Eventuali termini minimi per prenotare, spostare o eliminare in giornata.
+- Informativa e tempi di conservazione dei nominativi e dello storico degli appuntamenti.
