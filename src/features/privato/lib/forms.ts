@@ -1,7 +1,7 @@
 import { DomainError } from "@/server/rules";
 import { parseListPrice } from "@/server/prices";
 
-export type FormState = { error?: string; success?: string; code?: string; confirmation?: { token: string; count: number } };
+export type FormState = { error?: string; success?: string; code?: string; revision?: string; confirmation?: { token: string; count: number } };
 export type StaffAction = (previous: FormState, form: FormData) => Promise<FormState>;
 
 export class FormError extends Error {}

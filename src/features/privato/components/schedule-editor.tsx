@@ -1,373 +1,260 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { startTransition, useActionState, useRef, useState, type FormEvent } from "react";
+import { closingSlotsMissing, compileWeek, inferWeek, type WeekTemplate } from "@/lib/working-week";
+import type { Absence, Schedule } from "@/server/rules";
+import type { SavedSchedule, ScheduleDraft } from "@/server/schedule";
 import type { FormState, StaffAction } from "../lib/forms";
+import { VacationCalendar } from "./vacation-calendar";
 import styles from "./schedule-editor.module.css";
 
-type Interval = { weekday: number; startMinute: number; endMinute: number };
-type Band = Interval & { duration: number };
-type Absence = { startDate: string; endDate: string; publicAsVacation?: boolean };
-export type ScheduleDraft = { dayOff: number | null; bands: Band[]; pauses: Interval[]; absences: Absence[] };
-
-type IntervalInput = { weekday: number; startTime: string; endTime: string; endAtMidnight: boolean };
-type BandInput = IntervalInput & { durationChoice: string; customMinutes: string };
-type Row<T> = { id: number; value: T };
-type DraftInput = {
-  revision: number;
-  dayOff: number | null;
-  bands: Row<BandInput>[];
-  pauses: Row<IntervalInput>[];
-  absences: Row<Absence>[];
-};
-
-type Submission = { id: number; revision: number; json: string };
-type EditorResult = { submitted: Submission | null; outcome: FormState };
+type WeekFields = { days: number[]; open: string; close: string; duration: string; lunch: boolean; lunchStart: string; lunchEnd: string };
+type Draft = { week: WeekFields | null; absences: Absence[]; version: number };
+type Submission = { id: number; version: number; json: string; week: WeekTemplate | null };
+type WeekPreview = { schedule: Pick<Schedule, "slots" | "pauses" | "dayOff">; template?: WeekTemplate; invalid?: boolean };
+type SaveResult = { submission?: Submission; outcome: FormState; revision: string; savedWeek: WeekPreview };
 
 const durations = [30, 45, 60, 90];
-const slotLimit = 336;
-const periodLimit = 100;
+const defaults = (days: number[] = []): WeekFields => ({ days, open: "08:00", close: "19:00", duration: "45", lunch: false, lunchStart: "13:15", lunchEnd: "14:45" });
+const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const interval = (start: number, end: number) => `${clock(start)}–${clock(end)}`;
 
-function clockTime(minute: number) {
-  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+function minute(value: string) {
+  if (value === "24:00") return 1440;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return NaN;
+  const [h, m] = value.split(":").map(Number);
+  return h * 60 + m;
 }
 
-function timeMinute(time: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN;
-  const [hour, minute] = time.split(":").map(Number);
-  return hour * 60 + minute;
+function toTemplate(fields: WeekFields): WeekTemplate {
+  return { days: fields.days, startMinute: minute(fields.open), endMinute: minute(fields.close), duration: Number(fields.duration),
+    lunch: fields.lunch ? { startMinute: minute(fields.lunchStart), endMinute: minute(fields.lunchEnd) } : null };
 }
 
-function intervalInput({ weekday, startMinute, endMinute }: Interval): IntervalInput {
-  return { weekday, startTime: clockTime(startMinute), endTime: endMinute === 1440 ? "" : clockTime(endMinute), endAtMidnight: endMinute === 1440 };
+function weekKey(template?: WeekTemplate) {
+  if (!template) return "";
+  const { days, startMinute, endMinute, duration, lunch } = template;
+  // NaN (campo incompleto) resta distinto da un valore valido o da una pausa assente.
+  return [[...days].sort((a, b) => a - b).join(","), startMinute, endMinute, duration, lunch?.startMinute, lunch?.endMinute].join("|");
 }
 
-function readInterval({ weekday, startTime, endTime, endAtMidnight }: IntervalInput): Interval | null {
-  const startMinute = timeMinute(startTime);
-  const endMinute = endAtMidnight ? 1440 : timeMinute(endTime);
-  return endMinute > startMinute ? { weekday, startMinute, endMinute } : null;
+function compiledPreview(template: WeekTemplate): WeekPreview {
+  const result = compileWeek(template);
+  if ("error" in result) return { schedule: { slots: [], pauses: [], dayOff: null }, invalid: true };
+  return { schedule: { slots: result.slots, pauses: result.pauses, dayOff: null }, template };
 }
 
-function bandDetails(input: BandInput) {
-  const interval = readInterval(input);
-  const duration = Number(input.durationChoice === "custom" ? input.customMinutes : input.durationChoice);
-  if (!interval || !Number.isInteger(duration) || duration < 1 || duration > 1440) return null;
-  const length = interval.endMinute - interval.startMinute;
-  return { band: { ...interval, duration }, count: Math.floor(length / duration), remainder: length % duration };
+function toFields(template: WeekTemplate): WeekFields {
+  return { ...defaults(template.days), open: clock(template.startMinute), close: clock(template.endMinute), duration: String(template.duration),
+    ...(template.lunch ? { lunch: true, lunchStart: clock(template.lunch.startMinute), lunchEnd: clock(template.lunch.endMinute) } : {}) };
 }
 
-function makeInitialInput(draft: ScheduleDraft): DraftInput {
-  return {
-    revision: 0,
-    dayOff: draft.dayOff,
-    bands: draft.bands.map((band, id) => ({ id, value: {
-      ...intervalInput(band),
-      durationChoice: durations.includes(band.duration) ? String(band.duration) : "custom",
-      customMinutes: String(band.duration),
-    } })),
-    pauses: draft.pauses.map((pause, id) => ({ id, value: intervalInput(pause) })),
-    absences: draft.absences.map((value, id) => ({ id, value })),
-  };
+function slotsFor(schedule: WeekPreview["schedule"], day: number) {
+  if (day === schedule.dayOff) return [];
+  return schedule.slots.filter(slot => slot.weekday === day && !schedule.pauses.some(pause =>
+    pause.weekday === day && pause.startMinute < slot.endMinute && pause.endMinute > slot.startMinute
+  )).sort((a, b) => a.startMinute - b.startMinute);
 }
 
-function dateIsValid(value: string) {
-  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-function validate(input: DraftInput): { draft: ScheduleDraft } | { error: string } {
-  const draft: ScheduleDraft = { dayOff: input.dayOff, bands: [], pauses: [], absences: [] };
-  let slotCount = 0;
-  for (const [index, { value }] of input.bands.entries()) {
-    const label = `Fascia ${index + 1}`;
-    if (!readInterval(value)) return { error: `${label}: l’ora di fine deve essere dopo l’inizio.` };
-    const details = bandDetails(value);
-    if (!details) return { error: `${label}: la durata deve essere un numero intero tra 1 e 1440 minuti.` };
-    if (!details.count) return { error: `${label}: la durata supera la lunghezza della fascia.` };
-    draft.bands.push(details.band);
-    slotCount += details.count;
-  }
-  const sorted = [...draft.bands].sort((a, b) => a.weekday - b.weekday || a.startMinute - b.startMinute);
-  if (sorted.some((band, i) => i > 0 && sorted[i - 1].weekday === band.weekday && sorted[i - 1].endMinute > band.startMinute)) {
-    return { error: "Le fasce dello stesso giorno non possono sovrapporsi." };
-  }
-  if (slotCount > slotLimit) return { error: `Puoi impostare al massimo ${slotLimit} slot settimanali prima delle pause.` };
-  for (const [index, { value }] of input.pauses.entries()) {
-    const interval = readInterval(value);
-    if (!interval) return { error: `Pausa ${index + 1}: l’ora di fine deve essere dopo l’inizio.` };
-    draft.pauses.push(interval);
-  }
-  for (const [index, { value }] of input.absences.entries()) {
-    if (!dateIsValid(value.startDate) || !dateIsValid(value.endDate) || value.endDate < value.startDate) {
-      return { error: `Periodo ${index + 1}: indica due date valide; la fine non può precedere l’inizio.` };
-    }
-    draft.absences.push(value);
-  }
-  return { draft };
-}
-
-function updateRow<T>(rows: Row<T>[], id: number, patch: Partial<T>) {
-  return rows.map((row) => row.id === id ? { id, value: { ...row.value, ...patch } } : row);
-}
-
-function DayOptions({ weekdays }: { weekdays: readonly string[] }) {
-  return weekdays.map((day, index) => <option key={day} value={index + 1}>{day}</option>);
-}
-
-function IntervalFields({ value, weekdays, onChange }: {
-  value: IntervalInput;
+function WeekOverview({ preview, weekdays, fields, onDaysChange }: {
+  preview: WeekPreview;
   weekdays: readonly string[];
-  onChange: (patch: Partial<IntervalInput>) => void;
+  fields: WeekFields | null;
+  onDaysChange: (days: number[]) => void;
 }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const days = weekdays.map((name, index) => {
+    const day = index + 1;
+    return { name, day, slots: slotsFor(preview.schedule, day), pauses: preview.schedule.pauses.filter(pause => pause.weekday === day) };
+  });
+  const active = days.find(day => day.day === selected) ?? days.find(day => day.slots.length) ?? days[0];
+  const { template } = preview;
+  const beforeLunch = template?.lunch && template.days.includes(active?.day)
+    ? (template.lunch.startMinute - template.startMinute) % template.duration
+    : 0;
+
   return (
-    <div className={styles.intervalFields}>
-      <label className={styles.weekday}>Giorno
-        <select value={value.weekday} onChange={(event) => onChange({ weekday: Number(event.target.value) })}>
-          <DayOptions weekdays={weekdays} />
-        </select>
-      </label>
-      <label>Dalle
-        <input type="time" required value={value.startTime} onChange={(event) => onChange({ startTime: event.target.value })} />
-      </label>
-      <div>
-        {value.endAtMidnight ? <p className={styles.fixedTime}>Alle <strong>24:00</strong></p> : (
-          <label>Alle
-            <input type="time" required value={value.endTime} onChange={(event) => onChange({ endTime: event.target.value })} />
-          </label>
-        )}
-        <label className={styles.checkbox}>
-          <input type="checkbox" checked={value.endAtMidnight} onChange={(event) => onChange({ endAtMidnight: event.target.checked })} />
-          Fine alle 24:00
-        </label>
+    <div className={styles.weekOverview}>
+      <div className={styles.weekGrid} role="group" aria-label={fields ? "Giorni lavorativi" : "Settimana salvata"}>
+        {days.map(({ name, day, slots, pauses }) => {
+          const checked = fields?.days.includes(day) ?? (slots.length > 0);
+          const bounds = preview.template && checked ? interval(preview.template.startMinute, preview.template.endMinute)
+            : slots.length ? interval(slots[0].startMinute, slots[slots.length - 1].endMinute) : null;
+          const detail = <><strong>{name.slice(0, 3)}<span className="sr-only">{name.slice(3)}</span></strong>
+            <span>{checked ? bounds ?? "Da impostare" : "Chiuso"}</span>
+            {checked && <small>{slots.length} slot{pauses.length ? " · pausa" : ""}</small>}</>;
+          if (!fields) return <div key={day} className={styles.weekDay} data-open={checked}>{detail}</div>;
+          return <label key={day} className={styles.weekDay} data-open={checked}>
+            <input type="checkbox" checked={checked} aria-label={name} onChange={event => onDaysChange(event.target.checked ? [...fields.days, day] : fields.days.filter(value => value !== day))} />
+            {detail}
+          </label>;
+        })}
       </div>
+      <section className={styles.preview} aria-labelledby="week-slots-title">
+        <h3 id="week-slots-title">Slot della settimana tipo</h3>
+        <label>Giorno da vedere
+          <select value={active?.day} onChange={event => setSelected(Number(event.target.value))}>
+            {days.map(({ day, name }) => <option key={day} value={day}>{name}</option>)}
+          </select>
+        </label>
+        {active?.slots.length ? <>
+          {active.pauses.length > 0 && <p className="muted">Pausa: {active.pauses.map(p => interval(p.startMinute, p.endMinute)).join(", ")}</p>}
+          <ul className={styles.slots} role="list">{active.slots.map(s => {
+            const length = s.endMinute - s.startMinute;
+            const short = preview.template && s.endMinute === preview.template.endMinute && length < preview.template.duration;
+            return <li key={s.startMinute}>{interval(s.startMinute, s.endMinute)}{short && <small>{length} min</small>}</li>;
+          })}</ul>
+        </> : <p>{preview.invalid ? "Correggi gli orari per vedere l’anteprima." : "Nessuno slot per questo giorno."}</p>}
+        {beforeLunch > 0 && <p className="muted">{beforeLunch} min prima della pausa non prenotabili.</p>}
+        <p className="muted">Anteprima prima di ferie e prenotazioni.</p>
+      </section>
     </div>
   );
 }
 
-function EditRow({ title, removeLabel, onRemove, children }: {
-  title: string;
-  removeLabel: string;
-  onRemove: () => void;
-  children: ReactNode;
-}) {
+function WeekTimes({ fields, onChange }: { fields: WeekFields; onChange: (update: Partial<WeekFields>) => void }) {
+  const [custom, setCustom] = useState(() => !durations.includes(Number(fields.duration)));
   return (
-    <fieldset className={styles.editRow}>
-      <legend>{title}</legend>
-      {children}
-      <button type="button" className="button quiet" aria-label={removeLabel} onClick={onRemove}>Rimuovi</button>
-    </fieldset>
+    <div className={styles.times}>
+      <div className={styles.fields}>
+        <label>Apertura<input type="time" value={fields.open} onChange={event => onChange({ open: event.target.value })} /></label>
+        <label>Chiusura
+          <input type="time" value={fields.close === "24:00" ? "00:00" : fields.close} onChange={event => {
+            const close = event.target.value;
+            onChange({ close: close === "00:00" ? "24:00" : close });
+          }} />
+        </label>
+        <label>Durata appuntamento
+          <select value={custom ? "custom" : fields.duration} onChange={event => {
+            const next = event.target.value;
+            setCustom(next === "custom");
+            if (next !== "custom") onChange({ duration: next });
+          }}>
+            {durations.map(duration => <option key={duration} value={duration}>{duration} min</option>)}
+            <option value="custom">Personalizzata</option>
+          </select>
+        </label>
+        {custom && <label>Durata in minuti<input type="number" inputMode="numeric" min={1} max={1440} step={1} value={fields.duration} onChange={event => onChange({ duration: event.target.value })} /></label>}
+      </div>
+      <label className={styles.checkbox}><input type="checkbox" checked={fields.lunch} onChange={event => onChange({ lunch: event.target.checked })} /> Pausa pranzo</label>
+      {fields.lunch && <>
+        <div className={styles.fields}>
+          <label>Pausa dalle<input type="time" value={fields.lunchStart} onChange={event => onChange({ lunchStart: event.target.value })} /></label>
+          <label>Pausa alle<input type="time" value={fields.lunchEnd} onChange={event => onChange({ lunchEnd: event.target.value })} /></label>
+        </div>
+        <p className="muted">Gli appuntamenti ripartono dalla fine della pausa.</p>
+      </>}
+    </div>
   );
 }
 
-export function ScheduleEditor({ saveAction, weekdays, initialDraft }: {
+export function ScheduleEditor({ saveAction, weekdays, today, schedule, initialRevision }: {
   saveAction: StaffAction;
   weekdays: readonly string[];
-  initialDraft: ScheduleDraft;
+  today: string;
+  schedule: SavedSchedule;
+  initialRevision: string;
 }) {
-  const [input, setInput] = useState(() => makeInitialInput(initialDraft));
-  const [localError, setLocalError] = useState<string>();
-  const revision = useRef(0);
-  const addedRows = useRef(0);
-  const lastSubmissionId = useRef(0);
-  const form = useRef<HTMLFormElement>(null);
-  const [result, dispatch, pending] = useActionState(async (previous: EditorResult, request: { submitted: Submission; token?: string }): Promise<EditorResult> => {
-    const { submitted, token } = request;
+  const [initialWeek] = useState(() => {
+    const template = schedule.week ?? inferWeek(schedule);
+    return template ? toFields(template) : schedule.slots.length === 0 && schedule.pauses.length === 0 && schedule.dayOff === null ? defaults() : null;
+  });
+  const [draft, setDraft] = useState<Draft>(() => ({ week: initialWeek, absences: schedule.absences, version: 0 }));
+  const [closingSlotRequested, setClosingSlotRequested] = useState(false);
+  const [error, setError] = useState<string>();
+  const version = useRef(0);
+  const lastId = useRef(0);
+  const [result, dispatch, pending] = useActionState(async (
+    previous: SaveResult, { submission, token }: { submission: Submission; token?: string },
+  ): Promise<SaveResult> => {
     const data = new FormData();
-    data.set("draft", submitted.json);
-    if (token !== undefined) data.set("confirmation", token);
-    return { submitted, outcome: await saveAction(previous.outcome, data) };
-  }, { submitted: null, outcome: {} });
+    data.set("draft", submission.json);
+    if (token) data.set("confirmation", token);
+    const outcome = await saveAction(previous.outcome, data);
+    return { submission, outcome, revision: outcome.revision ?? previous.revision,
+      savedWeek: outcome.revision && submission.week ? compiledPreview(submission.week) : previous.savedWeek };
+  }, { outcome: {}, revision: initialRevision, savedWeek: { schedule, template: initialWeek ? toTemplate(initialWeek) : undefined } });
 
-  const { submitted, outcome } = result;
-  const matchesDraft = submitted?.revision === input.revision;
-  const confirmation = matchesDraft ? outcome.confirmation : undefined;
+  const { submission, outcome, revision, savedWeek } = result;
+  const sameDraft = submission?.version === draft.version;
+  const confirmation = sameDraft ? outcome.confirmation : undefined;
+  const template = draft.week ? toTemplate(draft.week) : undefined;
+  const sameWeek = weekKey(template) === weekKey(savedWeek.template);
+  const canIncludeClosing = Boolean(sameWeek && template && closingSlotsMissing(template, savedWeek.schedule));
+  const week = template && (!sameWeek || (closingSlotRequested && canIncludeClosing)) ? template : null;
+  const compiled = week ? compileWeek(week) : undefined;
+  const preview: WeekPreview = week ? compiledPreview(week) : savedWeek;
 
-  function updateInput(change: (current: DraftInput) => Partial<DraftInput>) {
-    const nextRevision = ++revision.current;
-    setInput((current) => ({ ...current, ...change(current), revision: nextRevision }));
+  function patch(update: (current: Draft) => Partial<Draft>) {
+    const next = ++version.current;
+    setError(undefined);
+    setDraft(current => ({ ...current, ...update(current), version: next }));
   }
 
-  function canSend() {
-    // Le ref bloccano anche eventi ravvicinati prima che React aggiorni il DOM.
-    return !pending && lastSubmissionId.current === (submitted?.id ?? 0) && revision.current === input.revision;
+  function changeWeek(update: Partial<WeekFields>) {
+    setClosingSlotRequested(false);
+    patch(current => ({ week: { ...(current.week ?? defaults()), ...update } }));
   }
 
-  function send(json: string, token?: string) {
-    const submitted = { id: ++lastSubmissionId.current, revision: input.revision, json };
-    setLocalError(undefined);
-    startTransition(() => dispatch({ submitted, token }));
+  function ready() {
+    return !pending && lastId.current === (submission?.id ?? 0) && version.current === draft.version;
   }
 
-  function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function send(payload: Pick<Submission, "json" | "week">, token?: string) {
+    setError(undefined);
+    const next = { id: ++lastId.current, version: draft.version, ...payload };
+    startTransition(() => dispatch({ submission: next, token }));
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSend() || confirmation) return;
-    const validated = validate(input);
-    if ("error" in validated) {
-      setLocalError(validated.error);
-      return;
-    }
-    send(JSON.stringify(validated.draft));
-  }
-
-  function confirm() {
-    if (!canSend() || !confirmation || !submitted || !form.current?.reportValidity()) return;
-    // Il token è valido per questa esatta bozza: non ricostruirla dagli input.
-    send(submitted.json, confirmation.token);
-  }
-
-  function addBand() {
-    const id = --addedRows.current;
-    updateInput((current) => {
-      if (current.bands.length >= slotLimit) return {};
-      const weekdaysAvailable = weekdays.map((_, index) => index + 1).filter((day) => day !== current.dayOff);
-      const weekday = weekdaysAvailable.find((day) => !current.bands.some(({ value }) => value.weekday === day)) ?? weekdaysAvailable[0];
-      const value = { weekday, startTime: "09:00", endTime: "12:00", endAtMidnight: false, durationChoice: "60", customMinutes: "60" };
-      return { bands: [...current.bands, { id, value }] };
-    });
-  }
-
-  function addPause() {
-    const id = --addedRows.current;
-    updateInput((current) => {
-      if (current.pauses.length >= periodLimit) return {};
-      const weekday = current.bands[0]?.value.weekday ?? (current.dayOff === 1 ? 2 : 1);
-      const value = { weekday, startTime: "13:00", endTime: "14:00", endAtMidnight: false };
-      return { pauses: [...current.pauses, { id, value }] };
-    });
-  }
-
-  function addAbsence() {
-    const id = --addedRows.current;
-    updateInput((current) => current.absences.length >= periodLimit ? {} : {
-      absences: [...current.absences, { id, value: { startDate: "", endDate: "", publicAsVacation: true } }],
-    });
+    if (!ready() || confirmation) return;
+    if (compiled && "error" in compiled) { setError(compiled.error); return; }
+    const payload: ScheduleDraft = { revision, week, absences: draft.absences };
+    send({ json: JSON.stringify(payload), week });
   }
 
   return (
-    <form ref={form} onSubmit={onSubmit} className={styles.editor} aria-busy={pending}>
-      <label className={styles.dayOff}>Giorno libero settimanale
-        <select value={input.dayOff ?? ""} onChange={(event) => {
-          const dayOff = event.target.value === "" ? null : Number(event.target.value);
-          updateInput(() => ({ dayOff }));
-        }}>
-          <option value="">Nessun giorno fisso</option>
-          <DayOptions weekdays={weekdays} />
-        </select>
-      </label>
-
-      <section className={styles.editorSection}>
-        <div className="section-heading">
-          <h2>Fasce di lavoro</h2>
-          <p className="muted">Puoi impostare più fasce nello stesso giorno, purché non si sovrappongano. I minuti residui non sono prenotabili.</p>
-        </div>
-        {input.bands.length === 0 && <p>Nessuna fascia impostata.</p>}
-        {input.bands.map(({ id, value }, index) => {
-          const details = bandDetails(value);
-          const patchBand = (patch: Partial<BandInput>) => updateInput((current) => ({ bands: updateRow(current.bands, id, patch) }));
-          return (
-            <EditRow key={id} title={`Fascia ${index + 1}`} removeLabel={`Rimuovi fascia ${index + 1}`}
-              onRemove={() => updateInput((current) => ({ bands: current.bands.filter((row) => row.id !== id) }))}>
-              <IntervalFields value={value} weekdays={weekdays} onChange={patchBand} />
-              <div className={styles.pairFields}>
-                <label>Durata appuntamento
-                  <select value={value.durationChoice} onChange={(event) => patchBand({ durationChoice: event.target.value })}>
-                    {durations.map((duration) => <option key={duration} value={duration}>{duration} min</option>)}
-                    <option value="custom">Personalizzata</option>
-                  </select>
-                </label>
-                {value.durationChoice === "custom" && (
-                  <label>Durata in minuti
-                    <input type="number" inputMode="numeric" min={1} max={1440} step={1} required value={value.customMinutes}
-                      onChange={(event) => patchBand({ customMinutes: event.target.value })} />
-                  </label>
-                )}
-              </div>
-              <p className={styles.preview} aria-live="polite">
-                {details ? <>
-                  <strong>{details.count} {details.count === 1 ? "slot intero" : "slot interi"}</strong> · {details.remainder} min residui.
-                  {value.weekday === input.dayOff ? " Non prenotabile nel giorno libero." : " Stima prima di pause e assenze."}
-                </> : "Imposta orari e durata validi per vedere l’anteprima."}
-              </p>
-            </EditRow>
-          );
-        })}
-        <button type="button" className="button secondary" disabled={input.bands.length >= slotLimit} onClick={addBand}>Aggiungi fascia</button>
-      </section>
-
-      <section className={styles.editorSection}>
-        <div className="section-heading">
-          <h2>Pause settimanali</h2>
-          <p className="muted">Una pausa rende indisponibili gli slot che si sovrappongono, senza spostare gli altri. Per ripartire a un’ora precisa, aggiungi una seconda fascia.</p>
-        </div>
-        {input.pauses.length === 0 && <p>Nessuna pausa impostata.</p>}
-        {input.pauses.map(({ id, value }, index) => (
-          <EditRow key={id} title={`Pausa ${index + 1}`} removeLabel={`Rimuovi pausa ${index + 1}`}
-            onRemove={() => updateInput((current) => ({ pauses: current.pauses.filter((row) => row.id !== id) }))}>
-            <IntervalFields value={value} weekdays={weekdays}
-              onChange={(patch) => updateInput((current) => ({ pauses: updateRow(current.pauses, id, patch) }))} />
-          </EditRow>
-        ))}
-        <button type="button" className="button secondary" disabled={input.pauses.length >= periodLimit} onClick={addPause}>Aggiungi pausa</button>
-      </section>
-
-      <section className={styles.editorSection}>
-        <div className="section-heading">
-          <h2>Ferie e assenze (facoltative)</h2>
-          <p className="muted">Le date «Dal» e «Al» sono incluse. Per un solo giorno, scegli la stessa data in entrambi i campi. Le assenze private bloccano le prenotazioni ma non appaiono come ferie ai clienti.</p>
-        </div>
-        {input.absences.length === 0 && <p>Nessun periodo impostato.</p>}
-        {input.absences.map(({ id, value }, index) => {
-          const patchAbsence = (patch: Partial<Absence>) => updateInput((current) => ({ absences: updateRow(current.absences, id, patch) }));
-          return (
-            <EditRow key={id} title={`Periodo ${index + 1}`} removeLabel={`Rimuovi periodo ${index + 1}`}
-              onRemove={() => updateInput((current) => ({ absences: current.absences.filter((row) => row.id !== id) }))}>
-              <div className={styles.pairFields}>
-                <label>Dal
-                  <input type="date" min="0001-01-01" max="9999-12-31" required value={value.startDate}
-                    onChange={(event) => patchAbsence({ startDate: event.target.value })} />
-                </label>
-                <label>Al
-                  <input type="date" min="0001-01-01" max="9999-12-31" required value={value.endDate}
-                    onChange={(event) => patchAbsence({ endDate: event.target.value })} />
-                </label>
-              </div>
-              <div>
-                <label className={styles.checkbox}>
-                  <input type="checkbox" checked={value.publicAsVacation === true}
-                    onChange={(event) => patchAbsence({ publicAsVacation: event.target.checked })} />
-                  Mostra ai clienti come ferie
-                </label>
-                <p className="muted">{value.publicAsVacation ? "Visibile ai clienti come «In ferie»." : "Assenza privata."}</p>
-              </div>
-            </EditRow>
-          );
-        })}
-        <button type="button" className="button secondary" disabled={input.absences.length >= periodLimit} onClick={addAbsence}>Aggiungi ferie</button>
-      </section>
-
-      <div className={styles.editorSection}>
-        <button type="submit" className="button" disabled={pending || Boolean(confirmation)}>
-          {pending ? "Salvataggio…" : "Salva orari e assenze"}
-        </button>
-        {localError && <p className="error" role="alert">{localError}</p>}
-        {outcome.error && <p className="error" role="alert">{outcome.error}</p>}
-        {outcome.success && <p className="notice" role="status">
-          {outcome.success}{!matchesDraft && " Le modifiche alla bozza non sono ancora state salvate."}
-        </p>}
-        {outcome.confirmation && !pending && (confirmation ? (
-          <div className="notice stack">
-            <div role="alert">
-              <strong>{confirmation.count === 1 ? "Verrà annullato 1 appuntamento confermato." : `Verranno annullati ${confirmation.count} appuntamenti confermati.`}</strong>
-              <p>I clienti non riceveranno un messaggio. Le modifiche non saranno salvate finché non confermi.</p>
-            </div>
-            <div className={styles.confirmActions}>
-              <button type="button" className="button destructive" onClick={confirm}>Conferma ferie e annullamenti</button>
-              <button type="button" className="button secondary" onClick={() => updateInput(() => ({}))}>Non confermare</button>
-            </div>
+    <form className={styles.editor} onSubmit={submit} noValidate aria-busy={pending}>
+      <fieldset className={styles.editorFields} disabled={pending}>
+        <legend className="sr-only">Calendario della disponibilità</legend>
+        <h2>Settimana di lavoro</h2>
+        {draft.week && <WeekTimes fields={draft.week} onChange={changeWeek} />}
+        {draft.week && compiled && "error" in compiled && <p className="muted">{compiled.error}</p>}
+        {draft.week && <p className="muted">Seleziona i giorni in cui lavori. Gli orari, la durata e la pausa valgono per tutti i giorni selezionati.</p>}
+        {!draft.week && <div className={styles.existing}>
+          <p>Gli orari salvati restano come sono. Puoi modificare solo le ferie oppure sostituire la settimana con orari uguali.</p>
+          <button className="button secondary" type="button" onClick={() => changeWeek(defaults([...new Set(schedule.slots.map(s => s.weekday))].filter(day => day !== schedule.dayOff).sort()))}>Imposta settimana tipo</button>
+        </div>}
+        <WeekOverview preview={preview} weekdays={weekdays} fields={draft.week} onDaysChange={days => changeWeek({ days })} />
+        {canIncludeClosing && <button className="button secondary" type="button" onClick={() => {
+          setClosingSlotRequested(value => !value);
+          patch(() => ({}));
+        }}>{closingSlotRequested ? "Non includere lo slot breve" : "Includi ultimo slot breve"}</button>}
+        {draft.week && <>
+          {!draft.week.days.length && <p className="notice">Nessun giorno selezionato: non ci saranno orari prenotabili.</p>}
+          {!savedWeek.template && <button className="button quiet" type="button" onClick={() => patch(() => ({ week: null }))}>Mantieni gli orari già salvati</button>}
+        </>}
+        <section className={styles.vacationSection} aria-labelledby="schedule-vacation-title">
+          <h2 id="schedule-vacation-title">Ferie facoltative</h2>
+          <VacationCalendar today={today} weekdays={weekdays} absences={draft.absences} onChange={absences => patch(() => ({ absences }))} />
+        </section>
+      </fieldset>
+      <div className={styles.actions}>
+        <button type="submit" className="button" disabled={pending || !!confirmation}>{pending ? "Salvataggio…" : "Salva disponibilità"}</button>
+        {error && <p className="error" role="alert">{error}</p>}
+        {sameDraft && outcome.error && <p className="error" role="alert">{outcome.error}</p>}
+        {outcome.success && <p className="notice" role="status">{outcome.success}{!sameDraft && " Le modifiche successive non sono ancora state salvate."}</p>}
+        {confirmation && !pending && <div className="notice stack">
+          <div role="alert">
+            <strong>{confirmation.count === 1 ? "Verrà eliminato definitivamente 1 appuntamento confermato." : `Verranno eliminati definitivamente ${confirmation.count} appuntamenti confermati.`}</strong>
+            <p>I clienti non riceveranno un messaggio. Nessuna modifica verrà salvata finché non confermi.</p>
           </div>
-        ) : (
-          <p className="notice" role="status">La conferma non è più valida. Salva di nuovo la bozza per verificare gli appuntamenti.</p>
-        ))}
+          <div className="row">
+            <button type="button" className="button destructive" onClick={() => { if (ready() && submission) send({ json: submission.json, week: submission.week }, confirmation.token); }}>Conferma ferie ed eliminazione</button>
+            <button type="button" className="button secondary" onClick={() => patch(() => ({}))}>Non confermare</button>
+          </div>
+        </div>}
       </div>
     </form>
   );
